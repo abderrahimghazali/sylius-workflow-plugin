@@ -32,13 +32,9 @@ final class AddOrderNoteAction implements ActionInterface
             return ['success' => false, 'message' => 'Subject is not an order.'];
         }
 
-        if (method_exists($subject, 'setNotes')) {
-            $subject->setNotes(
-                ($subject->getNotes() ?? '') . "\n[Workflow] " . $note
-            );
-        } else {
-            return ['success' => false, 'message' => 'Order entity does not support notes.'];
-        }
+        $subject->setNotes(
+            ($subject->getNotes() ?? '') . "\n[Workflow] " . $note
+        );
 
         $this->entityManager->flush();
 

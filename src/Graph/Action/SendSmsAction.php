@@ -79,7 +79,7 @@ final class SendSmsAction implements ActionInterface
         // Try shipping address phone
         if ($subject instanceof OrderInterface) {
             $address = $subject->getShippingAddress();
-            if ($address !== null && method_exists($address, 'getPhoneNumber')) {
+            if ($address !== null) {
                 $phone = $address->getPhoneNumber();
                 if ($phone !== null && $phone !== '') {
                     return $phone;

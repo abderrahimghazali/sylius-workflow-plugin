@@ -34,7 +34,7 @@ final class AddOrderTagAction implements ActionInterface
 
         // Also append to order notes
         $subject = $context->getSubject();
-        if ($subject instanceof OrderInterface && method_exists($subject, 'setNotes')) {
+        if ($subject instanceof OrderInterface) {
             $notes = $subject->getNotes() ?? '';
             $subject->setNotes($notes . "\n[Workflow Tag] " . $tag);
             $this->entityManager->flush();

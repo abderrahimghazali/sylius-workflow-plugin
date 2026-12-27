@@ -24,9 +24,7 @@ final class CustomerLifetimeSpendRule implements RuleInterface
 
         $totalSpend = 0;
         foreach ($customer->getOrders() as $order) {
-            if (method_exists($order, 'getTotal')) {
-                $totalSpend += $order->getTotal();
-            }
+            $totalSpend += $order->getTotal();
         }
 
         $compareValue = (int) $value;
