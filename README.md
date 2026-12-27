@@ -107,6 +107,30 @@ Then symlink the built file to your public directory:
 bin/console assets:install public
 ```
 
+6. Run a Messenger worker. Delay nodes are sent to Sylius' `main` transport and only resume while a worker consumes it:
+
+```bash
+bin/console messenger:consume main
+```
+
+To use another asynchronous transport:
+
+```yaml
+# config/packages/sylius_workflow.yaml
+sylius_workflow:
+    execution:
+        delay_transport: async
+```
+
+7. Schedule the two time-based triggers with cron:
+
+```bash
+# once a day
+bin/console sylius-workflow:trigger:birthdays
+# every few minutes; --idle and --max-age are in minutes
+bin/console sylius-workflow:trigger:abandoned-carts --idle=60 --max-age=1440
+```
+
 ## Usage
 
 ### Creating a Workflow
@@ -147,14 +171,16 @@ bin/console assets:install public
 
 | Event | Description |
 |-------|-------------|
-| `order.completed` | Fires when an order is completed |
+| `order.completed` | Fires when an order is completed in the shop checkout |
 | `order.cancelled` | Fires when an order is cancelled |
-| `order.shipped` | Fires when an order is shipped |
-| `cart.abandoned` | Fires when a cart is abandoned |
+| `order.shipped` | Fires when all shipments of an order are shipped |
+| `cart.abandoned` | Fires once per cart with a known customer that has been idle (needs the `trigger:abandoned-carts` command) |
 | `customer.registered` | Fires when a new customer registers |
-| `customer.birthday` | Fires on a customer's birthday |
-| `loyalty.tier_upgraded` | Fires when a loyalty tier is upgraded |
+| `customer.birthday` | Fires on a customer's birthday (needs the `trigger:birthdays` command) |
+| `loyalty.tier_upgraded` | Fires when the loyalty plugin moves a customer to a higher tier |
 | `payment.failed` | Fires when a payment fails |
+
+The cancel, ship and payment triggers listen to Symfony Workflow events, the default state machine adapter in Sylius 2.
 
 ### Condition Rules
 

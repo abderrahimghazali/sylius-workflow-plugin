@@ -6,16 +6,21 @@ namespace Abderrahim\SyliusWorkflowPlugin\Graph\Action;
 
 use Abderrahim\SyliusWorkflowPlugin\Graph\WorkflowContext;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class SendWebhookAction implements ActionInterface
 {
+    private readonly HttpClientInterface $httpClient;
+
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
+        HttpClientInterface $httpClient,
         private readonly LoggerInterface $logger,
         private readonly int $timeout = 10,
         private readonly bool $allowHttp = false,
     ) {
+        // Blocks private and reserved addresses at connection time, whatever the hostname resolved to in isUrlSafe()
+        $this->httpClient = new NoPrivateNetworkHttpClient($httpClient);
     }
 
     public function supports(string $actionType): bool
@@ -42,6 +47,7 @@ final class SendWebhookAction implements ActionInterface
             $response = $this->httpClient->request('POST', $url, [
                 'json' => $payload,
                 'timeout' => $this->timeout,
+                'max_redirects' => 0,
             ]);
 
             $statusCode = $response->getStatusCode();

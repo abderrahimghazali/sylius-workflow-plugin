@@ -77,6 +77,13 @@ final class WorkflowExecutor
         // Walk the graph using a queue (supports parallel branches)
         $queue = [$startNodeId];
         $visited = [];
+
+        // Resuming after a delay: continue with everything that follows the delay node
+        if ($resumeFromNodeId !== null && ($nodeMap[$resumeFromNodeId]['type'] ?? null) === NodeType::Delay->value) {
+            $run->addLogEntry($resumeFromNodeId, 'resumed', 'Delay elapsed.');
+            $visited[$resumeFromNodeId] = true;
+            $queue = $adjacency[$resumeFromNodeId] ?? [];
+        }
         $stepCount = 0;
         $maxSteps = $this->maxSteps;
         $hasDelay = false;
@@ -141,8 +148,8 @@ final class WorkflowExecutor
             }
         }
 
-        if ($hasDelay) {
-            // At least one branch hit a delay — run stays running
+        if ($hasDelay || $this->hasPendingDelay($run)) {
+            // At least one branch is waiting on a delay — run stays running
             $this->entityManager->flush();
             return $run;
         }
@@ -252,15 +259,6 @@ final class WorkflowExecutor
             return false;
         }
 
-        $resumeNodeId = $nextNodes[0];
-
-        $run->addLogEntry($delayNode->getId(), 'delayed', sprintf(
-            'Delaying %d %s. Will resume from node "%s".',
-            $delayNode->getAmount(),
-            $delayNode->getUnit(),
-            $resumeNodeId,
-        ));
-
         $campaignId = $campaign->getId();
         $runId = $run->getId();
         if ($campaignId === null || $runId === null) {
@@ -268,11 +266,17 @@ final class WorkflowExecutor
             return false;
         }
 
+        $run->addLogEntry($delayNode->getId(), 'delayed', sprintf(
+            'Delaying %d %s.',
+            $delayNode->getAmount(),
+            $delayNode->getUnit(),
+        ));
+
         $subject = $context->getSubject();
         $message = new DelayedWorkflowMessage(
             campaignId: $campaignId,
             runId: $runId,
-            resumeFromNodeId: $resumeNodeId,
+            resumeFromNodeId: $currentNodeId,
             event: $context->getEvent(),
             subjectType: $this->resolveSubjectType($subject),
             subjectId: method_exists($subject, 'getId') ? (int) $subject->getId() : 0,
@@ -296,8 +300,24 @@ final class WorkflowExecutor
         $run->setSubjectId(method_exists($subject, 'getId') ? (int) $subject->getId() : 0);
 
         $this->entityManager->persist($run);
+        // A delay node needs the run ID to schedule its resume message
+        $this->entityManager->flush();
 
         return $run;
+    }
+
+    private function hasPendingDelay(WorkflowRun $run): bool
+    {
+        $pending = 0;
+        foreach ($run->getExecutionLog() as $entry) {
+            $pending += match ($entry['status'] ?? null) {
+                'delayed' => 1,
+                'resumed' => -1,
+                default => 0,
+            };
+        }
+
+        return $pending > 0;
     }
 
     private function resolveSubjectType(object $subject): string

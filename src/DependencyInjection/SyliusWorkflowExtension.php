@@ -7,6 +7,7 @@ namespace Abderrahim\SyliusWorkflowPlugin\DependencyInjection;
 use Abderrahim\SyliusWorkflowPlugin\Graph\Action\ActionInterface;
 use Abderrahim\SyliusWorkflowPlugin\Graph\Action\SendWebhookAction;
 use Abderrahim\SyliusWorkflowPlugin\Graph\Rule\RuleInterface;
+use Abderrahim\SyliusWorkflowPlugin\Messenger\DelayedWorkflowMessage;
 use Abderrahim\SyliusWorkflowPlugin\Template\WorkflowTemplateInterface;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -47,5 +48,16 @@ final class SyliusWorkflowExtension extends Extension implements PrependExtensio
         $loader->load('resources/workflow_campaign.yaml');
         $loader->load('resources/workflow_run.yaml');
         $loader->load('grids/admin/workflow_campaign.yaml');
+
+        $config = $this->processConfiguration(new Configuration(), $container->getExtensionConfig($this->getAlias()));
+
+        // Without a route, Messenger handles the message synchronously and ignores its DelayStamp
+        $container->prependExtensionConfig('framework', [
+            'messenger' => [
+                'routing' => [
+                    DelayedWorkflowMessage::class => $config['execution']['delay_transport'],
+                ],
+            ],
+        ]);
     }
 }

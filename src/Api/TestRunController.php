@@ -72,12 +72,12 @@ final class TestRunController
     private function resolveSubject(string $type, int $id): ?object
     {
         $classMap = [
-            'order' => 'Sylius\Component\Core\Model\Order',
-            'customer' => 'Sylius\Component\Core\Model\Customer',
+            'order' => \Sylius\Component\Core\Model\OrderInterface::class,
+            'customer' => \Sylius\Component\Core\Model\CustomerInterface::class,
         ];
 
         $class = $classMap[$type] ?? null;
-        if ($class === null || !class_exists($class)) {
+        if ($class === null) {
             return null;
         }
 

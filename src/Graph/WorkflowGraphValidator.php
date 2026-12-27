@@ -40,6 +40,17 @@ final class WorkflowGraphValidator
             return $errors;
         }
 
+        foreach ($nodes as $index => $node) {
+            if (!\is_array($node) || !\is_string($node['id'] ?? null) || $node['id'] === '') {
+                $errors[] = sprintf('Node at index %d is missing a valid id.', $index);
+            } elseif (NodeType::tryFrom(\is_string($node['type'] ?? null) ? $node['type'] : '') === null) {
+                $errors[] = sprintf('Node "%s" has an unknown type.', $node['id']);
+            }
+        }
+        if ($errors !== []) {
+            return $errors;
+        }
+
         $nodeIds = array_column($nodes, 'id');
         $nodeMap = [];
         foreach ($nodes as $node) {

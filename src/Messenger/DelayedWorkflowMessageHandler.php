@@ -12,14 +12,16 @@ use Abderrahim\SyliusWorkflowPlugin\Graph\WorkflowContext;
 use Abderrahim\SyliusWorkflowPlugin\Graph\WorkflowExecutor;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Sylius\Component\Core\Model\CustomerInterface;
+use Sylius\Component\Core\Model\OrderInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler]
 final class DelayedWorkflowMessageHandler
 {
     private const SUBJECT_CLASS_MAP = [
-        'order' => 'Sylius\Component\Core\Model\Order',
-        'customer' => 'Sylius\Component\Core\Model\Customer',
+        'order' => OrderInterface::class,
+        'customer' => CustomerInterface::class,
     ];
 
     public function __construct(
@@ -39,19 +41,23 @@ final class DelayedWorkflowMessageHandler
             return;
         }
 
-        if ($campaign->getStatus() !== WorkflowStatus::Active || !$campaign->isEnabled()) {
-            $this->logger->info('Delayed workflow: campaign no longer active.', [
-                'campaignId' => $campaign->getId(),
-                'status' => $campaign->getStatus()->value,
-            ]);
-            return;
-        }
-
         $run = $this->entityManager->find(WorkflowRun::class, $message->getRunId());
         if ($run === null) {
             $this->logger->warning('Delayed workflow: run not found.', [
                 'runId' => $message->getRunId(),
             ]);
+            return;
+        }
+
+        if ($campaign->getStatus() !== WorkflowStatus::Active || !$campaign->isEnabled()) {
+            $this->logger->info('Delayed workflow: campaign no longer active.', [
+                'campaignId' => $campaign->getId(),
+                'status' => $campaign->getStatus()->value,
+            ]);
+            if ($run->getStatus() === RunStatus::Running) {
+                $run->markFailed('Workflow was no longer active when the delay elapsed.');
+                $this->entityManager->flush();
+            }
             return;
         }
 
@@ -103,7 +109,7 @@ final class DelayedWorkflowMessageHandler
     private function resolveSubject(string $type, int $id): ?object
     {
         $class = self::SUBJECT_CLASS_MAP[$type] ?? null;
-        if ($class === null || !class_exists($class)) {
+        if ($class === null) {
             return null;
         }
 

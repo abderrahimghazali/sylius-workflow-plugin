@@ -34,14 +34,19 @@ final class WorkflowExecutorTest extends TestCase
     protected function setUp(): void
     {
         $this->entityManager = $this->createMock(EntityManagerInterface::class);
-        $this->entityManager->method('persist')->willReturnCallback(function (object $entity): void {
-            // Simulate ID assignment on persist for WorkflowRun
-            if ($entity instanceof WorkflowRun && $entity->getId() === null) {
-                $ref = new \ReflectionProperty(WorkflowRun::class, 'id');
-                $ref->setValue($entity, random_int(1, 99999));
+        // Like Doctrine with an identity column, the ID only exists once the run has been flushed
+        $persisted = [];
+        $this->entityManager->method('persist')->willReturnCallback(function (object $entity) use (&$persisted): void {
+            $persisted[] = $entity;
+        });
+        $this->entityManager->method('flush')->willReturnCallback(function () use (&$persisted): void {
+            foreach ($persisted as $entity) {
+                if ($entity instanceof WorkflowRun && $entity->getId() === null) {
+                    $ref = new \ReflectionProperty(WorkflowRun::class, 'id');
+                    $ref->setValue($entity, random_int(1, 99999));
+                }
             }
         });
-        $this->entityManager->method('flush')->willReturn(null);
 
         $this->messageBus = $this->createMock(MessageBusInterface::class);
 
@@ -196,6 +201,78 @@ final class WorkflowExecutorTest extends TestCase
 
         // Run should still be running (waiting for delay)
         self::assertSame(RunStatus::Running, $run->getStatus());
+    }
+
+    public function testResumingAfterDelayRunsEveryBranchThatFollowsIt(): void
+    {
+        $campaign = $this->createCampaign([
+            'nodes' => [
+                ['id' => 'trigger-1', 'type' => 'trigger', 'config' => ['event' => 'order.completed']],
+                ['id' => 'delay-1', 'type' => 'delay', 'config' => ['amount' => 2, 'unit' => 'hours']],
+                ['id' => 'action-1', 'type' => 'action', 'config' => ['type' => 'send_email']],
+                ['id' => 'action-2', 'type' => 'action', 'config' => ['type' => 'send_email']],
+            ],
+            'edges' => [
+                ['source' => 'trigger-1', 'target' => 'delay-1'],
+                ['source' => 'delay-1', 'target' => 'action-1'],
+                ['source' => 'delay-1', 'target' => 'action-2'],
+            ],
+        ]);
+
+        $context = new WorkflowContext('order.completed', $this->createSubject(), 'default');
+
+        $dispatched = [];
+        $this->messageBus->method('dispatch')->willReturnCallback(function (Envelope $envelope) use (&$dispatched): Envelope {
+            $dispatched[] = $envelope->getMessage();
+
+            return $envelope;
+        });
+
+        $this->sendEmailAction->expects(self::exactly(2))
+            ->method('execute')
+            ->willReturn(['success' => true, 'message' => 'Email sent.']);
+
+        $run = $this->executor->execute($campaign, $context);
+
+        self::assertCount(1, $dispatched);
+        self::assertSame($run->getId(), $dispatched[0]->getRunId());
+
+        $this->executor->execute($campaign, $context, $run, $dispatched[0]->getResumeFromNodeId());
+
+        self::assertSame(RunStatus::Completed, $run->getStatus());
+        self::assertSame(1, $campaign->getRunCount());
+    }
+
+    public function testRunStaysRunningUntilEveryDelayHasElapsed(): void
+    {
+        $campaign = $this->createCampaign([
+            'nodes' => [
+                ['id' => 'trigger-1', 'type' => 'trigger', 'config' => ['event' => 'order.completed']],
+                ['id' => 'delay-1', 'type' => 'delay', 'config' => ['amount' => 1, 'unit' => 'hours']],
+                ['id' => 'delay-2', 'type' => 'delay', 'config' => ['amount' => 2, 'unit' => 'hours']],
+                ['id' => 'action-1', 'type' => 'action', 'config' => ['type' => 'send_email']],
+                ['id' => 'action-2', 'type' => 'action', 'config' => ['type' => 'send_email']],
+            ],
+            'edges' => [
+                ['source' => 'trigger-1', 'target' => 'delay-1'],
+                ['source' => 'trigger-1', 'target' => 'delay-2'],
+                ['source' => 'delay-1', 'target' => 'action-1'],
+                ['source' => 'delay-2', 'target' => 'action-2'],
+            ],
+        ]);
+
+        $context = new WorkflowContext('order.completed', $this->createSubject(), 'default');
+
+        $this->messageBus->method('dispatch')->willReturnCallback(fn (Envelope $envelope) => $envelope);
+        $this->sendEmailAction->method('execute')->willReturn(['success' => true, 'message' => 'Email sent.']);
+
+        $run = $this->executor->execute($campaign, $context);
+
+        $this->executor->execute($campaign, $context, $run, 'delay-1');
+        self::assertSame(RunStatus::Running, $run->getStatus());
+
+        $this->executor->execute($campaign, $context, $run, 'delay-2');
+        self::assertSame(RunStatus::Completed, $run->getStatus());
     }
 
     public function testNoTriggerNodeFailsRun(): void

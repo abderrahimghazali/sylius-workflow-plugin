@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Delay nodes: the run is saved before the delay is scheduled, the delayed message is routed to an asynchronous transport (`execution.delay_transport`, default `main`), and every branch after a delay resumes
+- `order.cancelled`, `order.shipped` and `payment.failed` triggers now listen to the state machine transitions Sylius actually fires
+- `loyalty.tier_upgraded` trigger listens to the event dispatched by the loyalty plugin
+- Orders and customers are reloaded through their interfaces when a run resumes or is test-run
+- Webhook action no longer follows redirects and blocks private addresses at connection time
+- Deleting a workflow from the grid no longer fails the CSRF check
+- A duplicate trigger no longer closes the entity manager; graphs with unknown node types or missing ids are rejected on save
+
+### Added
+
+- `sylius-workflow:trigger:birthdays` and `sylius-workflow:trigger:abandoned-carts` commands for the `customer.birthday` and `cart.abandoned` triggers
+
 ## [2.0.0] - 2026-03-29
 
 ### Added

@@ -15,7 +15,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
 
 #[AsController]
 #[IsGranted('ROLE_ADMINISTRATION_ACCESS')]
@@ -93,9 +92,13 @@ final class WorkflowCampaignController extends AbstractController
         ]);
     }
 
-    #[IsCsrfTokenValid('workflow_delete', tokenKey: '_csrf_token')]
     public function delete(int $id, Request $request): Response
     {
+        // The Sylius grid delete modal generates its token with the resource ID
+        if (!$this->isCsrfTokenValid((string) $id, $request->request->getString('_csrf_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
         $campaign = $this->entityManager->find(WorkflowCampaign::class, $id);
         if ($campaign === null) {
             throw new NotFoundHttpException('Campaign not found.');

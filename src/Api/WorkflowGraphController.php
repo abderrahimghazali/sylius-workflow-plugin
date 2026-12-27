@@ -36,8 +36,8 @@ final class WorkflowGraphController
             return new JsonResponse(['error' => 'Invalid JSON.'], Response::HTTP_BAD_REQUEST);
         }
 
-        $graph = $payload['graph'] ?? null;
-        if ($graph === null) {
+        $graph = \is_array($payload) ? ($payload['graph'] ?? null) : null;
+        if (!\is_array($graph)) {
             return new JsonResponse(['error' => 'Missing "graph" field.'], Response::HTTP_BAD_REQUEST);
         }
 
