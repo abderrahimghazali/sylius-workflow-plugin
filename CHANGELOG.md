@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-28
+
 ### Fixed
 
 - Delay nodes: the run is saved before the delay is scheduled, the delayed message is routed to an asynchronous transport (`execution.delay_transport`, default `main`), and every branch after a delay resumes
